@@ -1,0 +1,84 @@
+@startuml pkce-flow
+title OAuth 2.0 / OIDC Authorization Code Flow with PKCE (S256)\nAngular SPA + Keycloak + nginx + .NET 8 API
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam sequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #2C3E50
+  LifeLineBorderColor #2C3E50
+  ParticipantBorderColor #2C3E50
+  ParticipantBackgroundColor #ECF0F1
+  ActorBorderColor #2C3E50
+  ActorBackgroundColor #ECF0F1
+  NoteBackgroundColor #FFF8DC
+  NoteBorderColor #D4AC0D
+}
+
+actor "User" as U
+participant "SPA\n(angular-oauth2-oidc)" as SPA
+participant "Keycloak\n(IdP @ host.docker.internal:8080)" as KC
+participant "nginx\n(web)" as NG
+participant ".NET 8 API" as API
+
+autonumber "<b>[0]"
+
+== 1. Guard triggers login ==
+U -> SPA : open http://localhost:4200/
+activate SPA
+SPA -> SPA : auth.guard runs on route "/"\nno valid token
+note right of SPA
+  Library invents a per-login secret:
+  code_verifier  (kept in browser only)
+  code_challenge = BASE64URL(SHA256(verifier))
+end note
+
+== 2. Redirect to the authorize endpoint ==
+SPA -> KC : 302 GET /realms/pkce-demo/.../auth\n?response_type=code&client_id=angular-spa\n&redirect_uri=http://localhost:4200/\n&scope=openid profile email\n&code_challenge=<S256>&code_challenge_method=S256\n&state&nonce
+deactivate SPA
+activate KC
+
+== 3. User authenticates ==
+KC -> U : hosted login page
+U -> KC : sign in (demo / demo)
+note right of KC
+  Client requires pkce.code.challenge.method=S256.
+  Keycloak stores the code_challenge against
+  the issued authorization code.
+end note
+
+== 4. Redirect back with an authorization code ==
+KC -> SPA : 302 http://localhost:4200/?code=<AUTH_CODE>&state
+deactivate KC
+activate SPA
+
+== 5. Code -> token exchange (the PKCE proof) ==
+SPA -> KC : POST /realms/pkce-demo/.../token\ngrant_type=authorization_code&code=<AUTH_CODE>\n&redirect_uri=...&client_id=angular-spa\n&code_verifier=<original secret>   (no client_secret)
+activate KC
+KC -> KC : recompute SHA256(code_verifier)\n== stored code_challenge ?
+note right of KC
+  Intercepted code is useless without the
+  matching verifier -> PKCE protects public clients.
+end note
+
+== 6. Tokens returned ==
+KC -> SPA : 200 { access_token (JWT), id_token (JWT),\nrefresh_token, token_type=Bearer, expires_in=300 }
+deactivate KC
+SPA -> U : show id_token claims + access token
+
+== 7-9. Call the protected API ==
+U -> SPA : click "Call /api/me"
+SPA -> NG : GET /api/me\nAuthorization: Bearer <access_token>
+activate NG
+NG -> API : proxy /api -> api:8080 (same origin, no CORS)
+activate API
+API -> API : validate signature (JWKS),\niss, aud=dotnet-api, lifetime
+API -> NG : 200 decoded claims (JSON)
+deactivate API
+NG -> SPA : 200 claims
+deactivate NG
+SPA -> U : render claims validated by the API
+deactivate SPA
+
+@enduml

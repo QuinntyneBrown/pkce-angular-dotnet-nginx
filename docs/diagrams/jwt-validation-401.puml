@@ -1,0 +1,71 @@
+@startuml jwt-validation-401
+title Diagnosing 401 from /api/me\nWhere JWT validation fails and the log line to look for
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam sequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #2C3E50
+  LifeLineBorderColor #2C3E50
+  ParticipantBorderColor #2C3E50
+  ParticipantBackgroundColor #ECF0F1
+  ActorBorderColor #2C3E50
+  ActorBackgroundColor #ECF0F1
+  NoteBackgroundColor #FFF8DC
+  NoteBorderColor #D4AC0D
+}
+
+participant "SPA\n(browser)" as SPA
+participant "nginx\n(web)" as NG
+participant ".NET 8 API\n(JwtBearer)" as API
+participant "Keycloak\n(host.docker.internal:8080)" as KC
+
+autonumber "<b>[0]"
+
+SPA -> NG : GET /api/me  Authorization: Bearer <jwt>
+activate NG
+NG -> API : proxy /api -> api:8080
+activate API
+
+alt Cannot reach Keycloak for metadata/JWKS
+  API -> KC : GET /.well-known/openid-configuration
+  KC --> API : (unreachable)
+  note right of API
+    "Unable to obtain configuration from ...well-known..."
+    Fix: extra_hosts host.docker.internal:host-gateway
+    on the api service; confirm Keycloak is up.
+  end note
+  API -> NG : 401 Unauthorized
+else iss mismatch
+  API -> API : ValidIssuer != token iss
+  note right of API
+    IDX10205: Issuer validation failed.
+    Both must be http://host.docker.internal:8080/realms/pkce-demo
+    -- never mix in "localhost".
+  end note
+  API -> NG : 401 Unauthorized
+else aud missing "dotnet-api"
+  API -> API : ValidAudience not in aud
+  note right of API
+    IDX10214: Audience validation failed.
+    Ensure the realm audience mapper exists and
+    Oidc__Audience=dotnet-api.
+  end note
+  API -> NG : 401 Unauthorized
+else token expired / clock skew
+  API -> API : ValidateLifetime failed
+  note right of API
+    IDX10223: Lifetime validation failed.
+    Token lives 5 min -- sign in again; check host clock.
+  end note
+  API -> NG : 401 Unauthorized
+else all checks pass
+  API -> API : signature, iss, aud, lifetime OK
+  API -> NG : 200 decoded claims
+end
+deactivate API
+NG -> SPA : response
+deactivate NG
+
+@enduml

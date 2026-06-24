@@ -7,6 +7,13 @@ compliant provider works. Only **configuration** changes — no code.
 - Angular SPA, nginx, and the .NET API.
 - The public-client + PKCE model (no client secret in the browser).
 
+The flow is identical to the Keycloak one — only the issuer, client ID, and
+audience differ. The same SPA and API images run against Okta unchanged:
+
+![IdP swap (Okta) sequence](diagrams/okta-swap-flow.png)
+
+> Diagram source: [`diagrams/okta-swap-flow.puml`](diagrams/okta-swap-flow.puml).
+
 ## Okta setup
 
 1. **Create a free Okta developer org**: <https://developer.okta.com/signup/>.

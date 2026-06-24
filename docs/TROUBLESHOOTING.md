@@ -15,7 +15,14 @@
 ## `401 Unauthorized` from `/api/me` even though I'm logged in
 
 Check the API container logs: `docker compose logs api`. The `JwtBearer` events
-log the exact validation error. Common causes:
+log the exact validation error. The sequence below shows each failure branch and
+the log line it produces:
+
+![JWT validation 401 diagnosis sequence](diagrams/jwt-validation-401.png)
+
+> Diagram source: [`diagrams/jwt-validation-401.puml`](diagrams/jwt-validation-401.puml).
+
+Common causes:
 
 | Log message contains | Cause | Fix |
 |----------------------|-------|-----|

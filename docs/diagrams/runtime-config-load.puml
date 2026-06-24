@@ -1,0 +1,61 @@
+@startuml runtime-config-load
+title Runtime OIDC config bootstrap (APP_INITIALIZER)\nWhy the IdP is configured at runtime, not compile time
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam sequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #2C3E50
+  LifeLineBorderColor #2C3E50
+  ParticipantBorderColor #2C3E50
+  ParticipantBackgroundColor #ECF0F1
+  ActorBorderColor #2C3E50
+  ActorBackgroundColor #ECF0F1
+  NoteBackgroundColor #FFF8DC
+  NoteBorderColor #D4AC0D
+}
+
+actor "User" as U
+participant "Browser" as B
+participant "nginx\n(web)" as NG
+participant "Angular\nAPP_INITIALIZER" as INIT
+participant "OAuthService\n(angular-oauth2-oidc)" as OAUTH
+participant "Keycloak\n(IdP)" as KC
+
+autonumber "<b>[0]"
+
+U -> B : open http://localhost:4200/
+B -> NG : GET / (index.html + JS bundle)
+activate NG
+NG -> B : static Angular files
+deactivate NG
+
+== APP_INITIALIZER runs BEFORE the app starts ==
+B -> INIT : bootstrap begins
+activate INIT
+INIT -> NG : GET /assets/config.json
+activate NG
+NG -> INIT : { issuer, clientId, scope, apiBaseUrl }
+deactivate NG
+note right of INIT
+  config.json is served at runtime, so the same
+  built image can target Keycloak, Okta, Auth0...
+  by editing (or volume-mounting) one JSON file.
+end note
+INIT -> OAUTH : configure(issuer, clientId, scope, redirectUri)
+activate OAUTH
+INIT -> OAUTH : loadDiscoveryDocumentAndTryLogin()
+OAUTH -> KC : GET /.well-known/openid-configuration
+activate KC
+KC -> OAUTH : endpoints + jwks_uri
+deactivate KC
+OAUTH -> INIT : ready (PKCE enabled)
+deactivate OAUTH
+INIT -> B : APP_INITIALIZER resolved
+deactivate INIT
+
+== App starts; guard can now run the PKCE flow ==
+B -> U : Angular app rendered
+
+@enduml

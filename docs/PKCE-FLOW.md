@@ -24,6 +24,13 @@ code. The IdP hashes it and compares to the challenge it stored. An intercepted
 
 ## End-to-end in this repo
 
+The full flow, from the guard firing to the API returning validated claims:
+
+![PKCE Authorization Code flow sequence](diagrams/pkce-flow.png)
+
+> Diagram source: [`diagrams/pkce-flow.puml`](diagrams/pkce-flow.puml). Regenerate with
+> `java -jar plantuml.jar -tpng diagrams/pkce-flow.puml`.
+
 ### 1. Guard triggers login
 `spa/src/app/auth/auth.guard.ts` runs on route `/`. No valid token →
 `oauth.initCodeFlow()`.

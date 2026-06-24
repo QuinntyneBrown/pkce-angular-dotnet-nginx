@@ -68,6 +68,13 @@ when putting Keycloak + an API behind Docker; see `docs/TROUBLESHOOTING.md`.
 
 `RequireHttpsMetadata = false` is set **only** because this is a local HTTP demo.
 
+The API fetches the issuer's metadata and signing keys once, then validates every
+incoming Bearer token against them:
+
+![API JWT validation sequence](diagrams/api-token-validation.png)
+
+> Diagram source: [`diagrams/api-token-validation.puml`](diagrams/api-token-validation.puml).
+
 ## Why config is loaded at runtime
 
 `spa/src/assets/config.json` is fetched by an `APP_INITIALIZER` before the app
@@ -75,6 +82,10 @@ starts. This keeps the IdP issuer/clientId out of the compiled bundle, so the
 same built image can target Keycloak, Okta, Auth0, etc. by editing (or
 volume-mounting) one JSON file. The compose file has a commented-out volume mount
 showing how to override it without rebuilding.
+
+![Runtime config bootstrap sequence](diagrams/runtime-config-load.png)
+
+> Diagram source: [`diagrams/runtime-config-load.puml`](diagrams/runtime-config-load.puml).
 
 ## Production hardening
 

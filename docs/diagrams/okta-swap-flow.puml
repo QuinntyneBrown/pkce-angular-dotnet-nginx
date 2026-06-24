@@ -1,0 +1,66 @@
+@startuml okta-swap-flow
+title Swapping the IdP: same PKCE flow, Okta instead of Keycloak\nConfiguration-only change -- no application code changes
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam sequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #2C3E50
+  LifeLineBorderColor #2C3E50
+  ParticipantBorderColor #2C3E50
+  ParticipantBackgroundColor #ECF0F1
+  ActorBorderColor #2C3E50
+  ActorBackgroundColor #ECF0F1
+  NoteBackgroundColor #FFF8DC
+  NoteBorderColor #D4AC0D
+}
+
+actor "User" as U
+participant "SPA\n(unchanged image)" as SPA
+participant "Okta\n(dev-12345678.okta.com/oauth2/default)" as OKTA
+participant "nginx\n(web)" as NG
+participant ".NET 8 API\n(unchanged image)" as API
+
+autonumber "<b>[0]"
+
+note over SPA, API
+  Only configuration changed:
+   - spa/src/assets/config.json: issuer + clientId (HTTPS Okta)
+   - api env: Oidc__Authority + Oidc__Audience = api://default
+  The Angular SPA, nginx, and .NET API binaries are identical.
+end note
+
+== Authorization Code + PKCE against Okta ==
+U -> SPA : open http://localhost:4200/
+activate SPA
+SPA -> OKTA : 302 /authorize?response_type=code&client_id=<okta-spa>\n&redirect_uri=http://localhost:4200/&code_challenge=<S256>...
+deactivate SPA
+activate OKTA
+OKTA -> U : Okta hosted login page (HTTPS)
+U -> OKTA : sign in
+OKTA -> SPA : 302 .../?code=<AUTH_CODE>
+deactivate OKTA
+activate SPA
+SPA -> OKTA : POST /token  code + code_verifier (PKCE, no secret)
+activate OKTA
+OKTA -> SPA : access_token (JWT, aud=api://default) + id_token
+deactivate OKTA
+
+== Protected call, validated against Okta's issuer ==
+SPA -> NG : GET /api/me  Authorization: Bearer <jwt>
+activate NG
+NG -> API : proxy /api
+activate API
+API -> OKTA : fetch issuer metadata + JWKS (public internet)
+activate OKTA
+OKTA -> API : signing keys
+deactivate OKTA
+API -> API : validate sig, iss, aud=api://default, lifetime
+API -> NG : 200 claims
+deactivate API
+NG -> SPA : 200 claims
+deactivate NG
+deactivate SPA
+
+@enduml

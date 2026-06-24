@@ -1,0 +1,57 @@
+@startuml api-token-validation
+title Server-side JWT validation in the .NET API\nAddJwtBearer + JWKS + the single-issuer rule
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam sequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #2C3E50
+  LifeLineBorderColor #2C3E50
+  ParticipantBorderColor #2C3E50
+  ParticipantBackgroundColor #ECF0F1
+  ActorBorderColor #2C3E50
+  ActorBackgroundColor #ECF0F1
+  NoteBackgroundColor #FFF8DC
+  NoteBorderColor #D4AC0D
+}
+
+participant "SPA\n(browser)" as SPA
+participant "nginx\n(web)" as NG
+participant ".NET 8 API\n(JwtBearer)" as API
+participant "Keycloak\n(host.docker.internal:8080)" as KC
+
+autonumber "<b>[0]"
+
+== One-time: fetch OIDC metadata + signing keys ==
+API -> KC : GET /realms/pkce-demo/.well-known/openid-configuration
+activate API
+activate KC
+KC -> API : metadata incl. jwks_uri, issuer
+API -> KC : GET jwks_uri
+KC -> API : JWKS (public signing keys)
+deactivate KC
+note right of API
+  Keys are cached and auto-refreshed.
+  Authority/ValidIssuer = the SAME url the browser
+  used to mint the token -> "iss" matches byte-for-byte.
+end note
+deactivate API
+
+== Per request: validate the Bearer token ==
+SPA -> NG : GET /api/me\nAuthorization: Bearer <access_token>
+activate NG
+NG -> API : proxy /api -> api:8080
+activate API
+group Validate token (fail -> 401)
+  API -> API : verify signature against cached JWKS
+  API -> API : ValidIssuer == iss ?
+  API -> API : ValidAudience == "dotnet-api" (aud) ?
+  API -> API : ValidateLifetime (30s clock skew)
+end
+API -> NG : 200 claims\n(NameClaimType=preferred_username, roles)
+deactivate API
+NG -> SPA : 200 claims (JSON)
+deactivate NG
+
+@enduml
