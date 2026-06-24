@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json.schemas.azureedge.net/launchsettings.json",
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "launchUrl": "swagger",
+      "applicationUrl": "http://localhost:8081",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Oidc__Authority": "http://host.docker.internal:8080/realms/pkce-demo",
+        "Oidc__Audience": "dotnet-api"
+      }
+    }
+  }
+}

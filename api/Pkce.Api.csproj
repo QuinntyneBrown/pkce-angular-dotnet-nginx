@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Pkce.Api</RootNamespace>
+    <AssemblyName>Pkce.Api</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Validates the Bearer JWT against Keycloak's OIDC metadata + JWKS. -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.8" />
+    <!-- Swagger UI with a "Bearer" auth box so you can paste a token and try it. -->
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+  </ItemGroup>
+
+</Project>

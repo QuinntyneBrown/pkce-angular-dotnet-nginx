@@ -1,0 +1,6 @@
+{
+  "issuer": "http://host.docker.internal:8080/realms/pkce-demo",
+  "clientId": "angular-spa",
+  "scope": "openid profile email",
+  "apiBaseUrl": "/api"
+}

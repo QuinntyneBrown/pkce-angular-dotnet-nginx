@@ -1,0 +1,84 @@
+# ---------------------------------------------------------------------------
+# PKCE reference stack: Keycloak (IdP) + .NET 8 API + Angular SPA behind nginx
+#
+#   web       http://localhost:4200   nginx -> serves Angular + proxies /api
+#   api       http://localhost:8081   .NET 8 minimal API (also reachable via /api)
+#   keycloak  http://host.docker.internal:8080   OIDC provider + hosted login UI
+#
+# Why "host.docker.internal" for Keycloak instead of "localhost"?
+#   The JWT "iss" (issuer) and the JWKS URL must be IDENTICAL when seen from the
+#   browser AND from inside the api container. "localhost" means two different
+#   things in those two places. "host.docker.internal" resolves to the host from
+#   BOTH the browser (Docker Desktop adds it to your hosts file) and from the
+#   containers (via the extra_hosts -> host-gateway mapping below). One name,
+#   one issuer, no token-validation surprises.
+# ---------------------------------------------------------------------------
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: pkce-keycloak
+    command: ["start-dev", "--import-realm"]
+    environment:
+      # Bootstrap admin (Keycloak 26+ env names). Console: http://host.docker.internal:8080
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Force every front-channel URL (including the token "iss") to this exact value.
+      KC_HOSTNAME: http://host.docker.internal:8080
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_LOG_LEVEL: info
+    ports:
+      - "8080:8080"
+    volumes:
+      # Realm (client, demo user, audience mapper) is imported on first start.
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - pkce
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: pkce-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      # Double underscore = nested config key (Oidc:Authority / Oidc:Audience).
+      Oidc__Authority: http://host.docker.internal:8080/realms/pkce-demo
+      Oidc__Audience: dotnet-api
+    ports:
+      # Exposed directly so you can hit Swagger / test the API without nginx.
+      - "8081:8080"
+    extra_hosts:
+      # Lets the container reach Keycloak at the SAME url the browser uses.
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - keycloak
+    networks:
+      - pkce
+
+  web:
+    build:
+      context: ./spa
+      dockerfile: Dockerfile
+    container_name: pkce-web
+    ports:
+      - "4200:80"
+    depends_on:
+      - api
+    networks:
+      - pkce
+    # ----------------------------------------------------------------------
+    # OPTIONAL: override the SPA's OIDC settings at runtime WITHOUT rebuilding
+    # the image (e.g. to point at Okta). Uncomment, edit ./spa/config.json,
+    # then `docker compose up -d web`.
+    # volumes:
+    #   - ./spa/config.json:/usr/share/nginx/html/assets/config.json:ro
+
+networks:
+  pkce:
+    driver: bridge

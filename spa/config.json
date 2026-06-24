@@ -1,0 +1,7 @@
+{
+  "_comment": "OPTIONAL runtime override. Mount this over /usr/share/nginx/html/assets/config.json (see the commented volume in docker-compose.yml) to repoint the SPA at a different IdP WITHOUT rebuilding the image. Defaults match keycloak/realm-export.json.",
+  "issuer": "http://host.docker.internal:8080/realms/pkce-demo",
+  "clientId": "angular-spa",
+  "scope": "openid profile email",
+  "apiBaseUrl": "/api"
+}
